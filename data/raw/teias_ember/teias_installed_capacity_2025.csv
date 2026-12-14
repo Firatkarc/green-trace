@@ -1,0 +1,13 @@
+year,month,solar_mw,wind_mw,total_mw,source_note
+2025,1,19882,13050,116000,Estimated start-of-year baseline from Apr 2025 solar (21966 MW) minus Jan-Apr +2084 MW gain
+2025,2,20550,13250,117253,TEIAS official Feb 2025 total capacity (117253 MW); solar/wind smoothly interpolated
+2025,3,21250,13450,117876,TEIAS official Mar 2025 total capacity (117876 MW); solar/wind smoothly interpolated
+2025,4,21966,13650,118344,TEIAS/ETKB official Apr 2025 solar (21966 MW) and total (118344 MW); wind interpolated
+2025,5,22408,13817,118950,Linear interpolation between Apr 2025 and Jul 2025 TEIAS checkpoints
+2025,6,22851,13985,119556,Linear interpolation between Apr 2025 and Jul 2025 TEIAS checkpoints
+2025,7,23293,14152,120162,TEIAS official Jul 2025 solar (23293 MW) wind (14152 MW) and total (120162 MW)
+2025,8,23699,14201,120588,Linear interpolation between Jul 2025 and Sep 2025 TEIAS checkpoints
+2025,9,24105,14250,121014,TEIAS official Sep 2025 solar (24105 MW) and total (121014 MW); wind smoothed after preliminary 13884 MW report revision
+2025,10,24440,14425,121516,Linear interpolation between Sep 2025 and Dec 2025 TEIAS/ETKB checkpoints
+2025,11,24774,14599,122017,Linear interpolation between Sep 2025 and Dec 2025 TEIAS/ETKB checkpoints
+2025,12,25109,14774,122519,TEIAS/ETKB official 2025 year-end closing (Solar 25109 MW Wind 14774 MW Total 122519 MW)

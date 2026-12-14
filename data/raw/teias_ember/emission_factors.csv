@@ -1,0 +1,16 @@
+source_key,source_tr,source_en,ef_gco2_per_kwh,category,citation
+lignite,Linyit,Lignite,1050,fossil,IPCC AR5 (2014) median lifecycle proxy for lignite/sub-bituminous coal
+import_coal,İthal Kömür,Imported Coal,820,fossil,IPCC AR5 (2014) median lifecycle emission factor (Coal PC)
+black_coal,Taş Kömür,Hard Coal,820,fossil,IPCC AR5 (2014) median lifecycle emission factor (Coal PC)
+asphaltite_coal,Asfaltit Kömür,Asphaltite Coal,1000,fossil,IPCC AR5 (2014) high-carbon solid fossil fuel proxy
+natural_gas,Doğal Gaz,Natural Gas,490,fossil,IPCC AR5 (2014) median lifecycle emission factor (Gas combined cycle)
+fueloil,Fuel Oil,Fuel Oil,778,fossil,IPCC / Ember thermal oil generation emission factor
+naphta,Nafta,Naphtha,733,fossil,IPCC liquid petroleum product generation factor
+lng,LNG,LNG,490,fossil,IPCC AR5 (2014) natural gas combined cycle proxy
+biomass,Biyokütle,Biomass,230,renewable,IPCC AR5 (2014) median lifecycle emission factor (dedicated biomass)
+geothermal,Jeotermal,Geothermal,38,renewable,IPCC AR5 (2014) median lifecycle emission factor
+sun,Güneş,Solar,41,renewable,IPCC AR5 (2014) median lifecycle emission factor (Utility PV)
+dammed_hydro,Barajlı,Dammed Hydro,24,renewable,IPCC AR5 (2014) median lifecycle emission factor
+river,Akarsu,Run-of-River Hydro,24,renewable,IPCC AR5 (2014) median lifecycle emission factor
+wind,Rüzgar,Wind,11,renewable,IPCC AR5 (2014) median lifecycle emission factor (Onshore Wind)
+waste_heat,Atık Isı,Waste Heat,0,other,Zero-marginal-fuel industrial waste heat recovery
