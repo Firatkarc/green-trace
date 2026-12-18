@@ -4,8 +4,9 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from model import CLASS_4_LABELS, FIGURES_DIR, load_and_train, predict_one
+from model import CLASS_4_LABELS, FIGURES_DIR, load_and_train, predict_one, save_charts
 
+# Hazır senaryo düğmeleri için örnek saat değerleri
 PRESETS = {
     "sunny_noon": {"month": 5, "hour": 13, "solar_mw": 14500, "wind_mw": 4500, "hydro_mw": 7500, "demand_mw": 40000, "irradiance": 820, "wind_speed": 6.0, "temp_c": 22.0},
     "windy_evening": {"month": 8, "hour": 21, "solar_mw": 0, "wind_mw": 9200, "hydro_mw": 6500, "demand_mw": 43000, "irradiance": 0, "wind_speed": 11.5, "temp_c": 25.0},
@@ -16,7 +17,25 @@ PRESETS = {
 
 @st.cache_resource(show_spinner="Modeller hazırlanıyor...")
 def get_models() -> dict:
-    return load_and_train()
+    """Modelleri bir kez eğitip önbelleğe alır; eksik grafik varsa üretir."""
+    models = load_and_train()
+    if not (FIGURES_DIR / "nb_vs_logreg_results.png").exists() or not (FIGURES_DIR / "confusion_matrices.png").exists():
+        save_charts(models)
+    return models
+
+
+def fmt_tr(value: float, decimals: int = 2) -> str:
+    """Sayıları Türkçe ondalık virgülüyle biçimlendirir."""
+    return f"{value:.{decimals}f}".replace(".", ",")
+
+
+def _get_err(metrics_df: pd.DataFrame, task_prefix: str, model_name: str) -> float:
+    mask = metrics_df["Görev"].str.startswith(task_prefix) & (metrics_df["Model"] == model_name)
+    return float(metrics_df.loc[mask, "Hata_%"].iloc[0])
+
+
+def _get_coef(coefs_df: pd.DataFrame, feature: str) -> float:
+    return float(coefs_df.loc[coefs_df["Özellik"] == feature, "Katsayı"].iloc[0])
 
 
 def _apply_preset(key: str) -> None:
@@ -29,6 +48,7 @@ def _set_val(key: str, value: float | int) -> None:
 
 
 def slider_row(label: str, key: str, min_v, max_v, step, low_v, high_v, low_lbl: str = "Düşük", high_lbl: str = "Yüksek", fmt: str | None = None):
+    """Tek bir özellik için kaydırıcı ile hızlı Düşük/Yüksek düğmelerini çizer."""
     c_sl, c_lo, c_hi = st.columns([2.8, 0.95, 0.95], vertical_alignment="bottom")
     val = c_sl.slider(label, min_v, max_v, key=key, step=step, format=fmt)
     c_lo.button(low_lbl, key=f"{key}_lo", on_click=_set_val, args=(key, low_v), width="stretch")
@@ -42,6 +62,7 @@ def main() -> None:
         _apply_preset("sunny_noon")
 
     models = get_models()
+    edges = models["q_edges"]
 
     st.title("⚡ GREEN TRACE: Naive Bayes vs. Logistic Regression")
     st.caption("2025 Türkiye Elektrik Şebekesi (8.760 Saat • EPİAŞ + NASA POWER + IPCC/Ember) | Karbon Yoğunluğu Sınıfı Tahmini")
@@ -71,8 +92,8 @@ def main() -> None:
 
         with right:
             c1, c2, c3 = st.columns(3)
-            c1.info(f"**Gaussian Naive Bayes**  \n4 Sınıf: **{pred['nb4_pred']}**  \n2 Sınıf: **{pred['nb2_label']}** (`%{100*pred['nb2_prob']:.1f}`)")
-            c2.success(f"**Logistic Regression**  \n4 Sınıf: **{pred['lr4_pred']}**  \n2 Sınıf: **{pred['lr2_label']}** (`%{100*pred['lr2_prob']:.1f}`)")
+            c1.info(f"**Gaussian Naive Bayes**  \n4 Sınıf: **{pred['nb4_pred']}**  \n2 Sınıf: **{pred['nb2_label']}** (`%{100 * pred['nb2_prob']:.1f}`)")
+            c2.success(f"**Logistic Regression**  \n4 Sınıf: **{pred['lr4_pred']}**  \n2 Sınıf: **{pred['lr2_label']}** (`%{100 * pred['lr2_prob']:.1f}`)")
             c3.metric("Yenilenebilir / Talep", f"%{pred['ren_share']:.1f}", "Güneş + Rüzgar + Hidro")
 
             prob_rows = [
@@ -89,42 +110,73 @@ def main() -> None:
             fig.update_layout(yaxis_range=[0, 112], height=430)
             st.plotly_chart(fig, width="stretch")
 
-            edges = models["q_edges"]
-            st.caption(f"Eşikler (gCO₂eq/kWh): Çok Temiz < {edges[1]:.1f} • Temiz {edges[1]:.1f}–{edges[2]:.1f} • Kirli {edges[2]:.1f}–{edges[3]:.1f} • Çok Kirli > {edges[3]:.1f}")
+            st.caption(
+                f"Eşikler (gCO₂eq/kWh): Çok Temiz < {edges[1]:.1f} • "
+                f"Temiz {edges[1]:.1f}–{edges[2]:.1f} • Kirli {edges[2]:.1f}–{edges[3]:.1f} • Çok Kirli > {edges[3]:.1f}"
+            )
 
     with tab2:
-        st.dataframe(models["metrics_df"], width="stretch", hide_index=True)
+        metrics_df = models["metrics_df"]
+        coefs_df = models["coefs_df"]
+        st.dataframe(metrics_df, width="stretch", hide_index=True)
+
+        nb2_err = _get_err(metrics_df, "2 Sınıf", "Gaussian Naive Bayes")
+        lr2_err = _get_err(metrics_df, "2 Sınıf", "Logistic Regression")
+        nb4_err = _get_err(metrics_df, "4 Sınıf", "Gaussian Naive Bayes")
+        lr4_err = _get_err(metrics_df, "4 Sınıf", "Logistic Regression")
+
+        solar_c = _get_coef(coefs_df, "total_solar_mwh")
+        hydro_c = _get_coef(coefs_df, "hydro_mwh")
+        wind_c = _get_coef(coefs_df, "wind")
+        demand_c = _get_coef(coefs_df, "consumption_mwh")
+
+        nb2_wrong = int(models["cm_nb2"].sum() - models["cm_nb2"].trace())
+        lr2_wrong = int(models["cm_lr2"].sum() - models["cm_lr2"].trace())
+        cm4 = models["cm_lr4"]
+        non_adj_err = int(sum(cm4[i, j] for i in range(4) for j in range(4) if abs(i - j) >= 2))
+        extreme_err = int(cm4[0, 3] + cm4[3, 0])
 
         col_a, col_b = st.columns(2)
         with col_a:
             fig_err = px.bar(
-                models["metrics_df"], x="Görev", y="Hata_%", color="Model", barmode="group", text="Hata_%",
+                metrics_df, x="Görev", y="Hata_%", color="Model", barmode="group", text="Hata_%",
                 color_discrete_map={"Gaussian Naive Bayes": "#f59e0b", "Logistic Regression": "#16a34a"},
                 title="Test Hata Oranı (% — Düşük = İyi)",
             )
             fig_err.update_traces(texttemplate="%{text:.2f}%", textposition="outside")
             fig_err.update_layout(yaxis_range=[0, 45], height=370)
             st.plotly_chart(fig_err, width="stretch")
-            st.caption("Sonuç: Logistic Regression 2 sınıfta hatayı %15,70'ten %2,45'e, 4 sınıfta ise %37,56'dan %7,59'a düşürmüştür.")
+            st.caption(
+                f"Sonuç: Logistic Regression 2 sınıfta hatayı %{fmt_tr(nb2_err)}'ten %{fmt_tr(lr2_err)}'ye, "
+                f"4 sınıfta ise %{fmt_tr(nb4_err)}'ten %{fmt_tr(lr4_err)}'e düşürmüştür."
+            )
 
         with col_b:
             fig_coef = px.bar(
-                models["coefs_df"], x="Katsayı", y="Özellik", orientation="h", color="Katsayı",
+                coefs_df, x="Katsayı", y="Özellik", orientation="h", color="Katsayı",
                 color_continuous_scale="RdYlGn_r", title="Logistic Regression Katsayıları (+ Kirli, - Temiz)",
             )
             fig_coef.update_layout(height=370, coloraxis_showscale=False)
             st.plotly_chart(fig_coef, width="stretch")
-            st.caption("Sonuç: Güneş (-10,15), hidroelektrik (-8,36) ve rüzgar (-5,00) arttıkça karbon düşer; tüketim (+3,62) arttıkça karbon yükselir.")
+            st.caption(
+                f"Sonuç: Güneş ({fmt_tr(solar_c)}), hidroelektrik ({fmt_tr(hydro_c)}) ve rüzgar ({fmt_tr(wind_c)}) "
+                f"arttıkça karbon düşer; tüketim (+{fmt_tr(demand_c)}) arttıkça karbon yükselir."
+            )
 
         i1, i2 = st.columns(2)
         with i1:
             if (FIGURES_DIR / "nb_vs_logreg_results.png").exists():
                 st.image(str(FIGURES_DIR / "nb_vs_logreg_results.png"), caption="Doğruluk / Hata ve ROC Eğrisi")
+            adj_text = (
+                f"hatalarının tamamını yalnızca **komşu sınıflar** arasında yapmış (`Çok Temiz ↔ Çok Kirli` arası `{extreme_err}` hata)"
+                if non_adj_err == 0
+                else f"komşu dışı hataları yalnızca `{non_adj_err}` adet ile sınırlı kalmış (`Çok Temiz ↔ Çok Kirli` arası `{extreme_err}` hata)"
+            )
             st.markdown(
                 "#### 🔍 Veri Seti ve Modellerden Çıkarılan Temel Bulgular\n"
-                "- **Güneşli ve Rüzgarlı Gündüz Saatleri:** Güneş ışınımı yüksek, yenilenebilir üretim (güneş + rüzgar + hidro) güçlü ve elektrik talebi dengeli olduğunda (özellikle ilkbahar ve yaz öğle saatleri), şebeke **Çok Temiz / Düşük Karbon** (`< 385,4 gCO₂eq/kWh`) sınıfına geçmektedir.\n"
-                "- **Gece ve Yüksek Talep Koşulları:** Güneş üretimi sıfıra indiğinde, rüzgar zayıf kaldığında veya elektrik tüketimi yükseldiğinde fosil kaynaklı baz yük devreye girdiği için şebeke ağırlıklı olarak **Kirli / Çok Kirli** (`> 440,1 gCO₂eq/kWh`) sınıfında çalışmaktadır.\n"
-                "- **Algoritmaların Veri Üzerindeki Davranışı:** 1.752 saatlik test setinde 2 sınıfta Logistic Regression yalnızca **43** hata (`%2,45`) yaparken Naive Bayes **275** hata (`%15,70`) yapmıştır. 4 sınıfta ise Logistic Regression hatalarının tamamını yalnızca **komşu sınıflar** arasında yapmış (`Çok Temiz ↔ Çok Kirli` arası `0` hata), Naive Bayes özellikle orta sınıflarda (`Temiz / Kirli`) karışıklık yaşamıştır.\n"
+                f"- **Güneşli ve Rüzgarlı Gündüz Saatleri:** Güneş ışınımı yüksek, yenilenebilir üretim (güneş + rüzgar + hidro) güçlü ve elektrik talebi dengeli olduğunda (özellikle ilkbahar ve yaz öğle saatleri), şebeke **Çok Temiz / Düşük Karbon** (`< {fmt_tr(edges[1], 1)} gCO₂eq/kWh`) sınıfına geçmektedir.\n"
+                f"- **Gece ve Yüksek Talep Koşulları:** Güneş üretimi sıfıra indiğinde, rüzgar zayıf kaldığında veya elektrik tüketimi yükseldiğinde fosil kaynaklı baz yük devreye girdiği için şebeke ağırlıklı olarak **Kirli / Çok Kirli** (`> {fmt_tr(edges[2], 1)} gCO₂eq/kWh`) sınıfında çalışmaktadır.\n"
+                f"- **Algoritmaların Veri Üzerindeki Davranışı:** {models['n_test']} saatlik test setinde 2 sınıfta Logistic Regression yalnızca **{lr2_wrong}** hata (`%{fmt_tr(lr2_err)}`) yaparken Naive Bayes **{nb2_wrong}** hata (`%{fmt_tr(nb2_err)}`) yapmıştır. 4 sınıfta ise Logistic Regression {adj_text}, Naive Bayes özellikle orta sınıflarda (`Temiz / Kirli`) karışıklık yaşamıştır.\n"
                 "- **Temel Neden:** Karbon yoğunluğu, yenilenebilir üretim ile talep arasındaki ortak dengeye bağlıdır; hava ve zaman değişkenleri de birbirinden bağımsız olmadığı için Logistic Regression gerçek şebeke davranışını Naive Bayes'e göre çok daha doğru yakalamaktadır."
             )
         with i2:
