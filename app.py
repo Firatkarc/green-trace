@@ -1,9 +1,10 @@
-"""GREEN TRACE — Sade 2 Sekmeli Streamlit Web Uygulaması."""
+"""GREEN TRACE — 3 Sekmeli Streamlit Web Uygulaması."""
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from code_viewer import render_repo_explorer
 from model import CLASS_4_LABELS, FIGURES_DIR, load_and_train, predict_one, save_charts
 
 # Hazır senaryo düğmeleri için örnek saat değerleri
@@ -67,7 +68,11 @@ def main() -> None:
     st.title("⚡ GREEN TRACE: Naive Bayes vs. Logistic Regression")
     st.caption("2025 Türkiye Elektrik Şebekesi (8.760 Saat • EPİAŞ + NASA POWER + IPCC/Ember) | Karbon Yoğunluğu Sınıfı Tahmini")
 
-    tab1, tab2 = st.tabs(["🎛️ Canlı Simülatör (NB vs. LogReg)", "📊 Sonuçlar ve Bulgular"])
+    tab1, tab2, tab3 = st.tabs([
+        "🎛️ Canlı Simülatör (NB vs. LogReg)",
+        "📊 Sonuçlar ve Bulgular",
+        "💻 Kodlar ve Dosyalar (GitHub)",
+    ])
 
     with tab1:
         b1, b2, b3, b4 = st.columns(4)
@@ -182,6 +187,9 @@ def main() -> None:
         with i2:
             if (FIGURES_DIR / "confusion_matrices.png").exists():
                 st.image(str(FIGURES_DIR / "confusion_matrices.png"), caption="2 Sınıf ve 4 Sınıf Karmaşıklık Matrisleri")
+
+    with tab3:
+        render_repo_explorer()
 
 
 if __name__ == "__main__":
