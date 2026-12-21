@@ -20,6 +20,7 @@ IGNORED_NAMES = {
     ".vscode",
     ".pytest_cache",
     ".mypy_cache",
+    "DEFENSE_QA.md",
 }
 IGNORED_SUFFIXES = {".pyc", ".pyo"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
@@ -338,7 +339,6 @@ def _render_tree_dir(directory: Path, active_path: str, depth: int = 0) -> None:
 def _render_header(all_files: list[Path], py_files: list[Path]) -> None:
     """Üst depo bilgi kartını ve tek tık hızlı erişim düğmelerini çizer."""
     total_py_lines = sum(_count_lines_fast(p) for p in py_files)
-    defense_path = ROOT / "reports" / "DEFENSE_QA.md"
 
     with st.container(border=True):
         c_title, c_stats = st.columns([2.2, 1.8], vertical_alignment="center")
@@ -359,8 +359,6 @@ def _render_header(all_files: list[Path], py_files: list[Path]) -> None:
         for py_path in py_files:
             rel = _rel_posix(py_path)
             quick_items.append((f"🐍 {rel}", rel, "explorer", f"gh_qj_py_{rel}"))
-        if defense_path.exists():
-            quick_items.append(("📖 Savunma Rehberi", "reports/DEFENSE_QA.md", "explorer", "gh_qj_defense"))
         quick_items.append(("📜 Tüm .py Kodları Tek Sayfada", "", "all_py", "gh_qj_all_py"))
 
         cols_per_row = min(len(quick_items), 6)
@@ -487,18 +485,11 @@ def _render_directory_view(directory: Path, rel_dir: str) -> None:
             r_c.caption(_entry_meta(item))
 
     readme_path = directory / "README.md"
-    defense_path = ROOT / "reports" / "DEFENSE_QA.md"
-    if readme_path.exists():
+    if readme_path.exists() and not _is_ignored(readme_path):
         with st.container(border=True):
             st.markdown("#### 📖 README.md")
             st.divider()
             content = readme_path.read_text(encoding="utf-8", errors="replace")
-            st.markdown(_sanitize_markdown_links(content))
-    elif not rel_dir and defense_path.exists():
-        with st.container(border=True):
-            st.markdown("#### 📖 Proje Özeti — DEFENSE_QA.md")
-            st.divider()
-            content = defense_path.read_text(encoding="utf-8", errors="replace")
             st.markdown(_sanitize_markdown_links(content))
 
 
