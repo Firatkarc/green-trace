@@ -10,6 +10,7 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 IGNORED_NAMES = {
     ".git",
+    ".streamlit",
     "__pycache__",
     ".venv",
     "venv",
@@ -63,16 +64,44 @@ TYPE_LABEL_BY_SUFFIX = {
 FILE_URL_LINK_RE = re.compile(r"\[([^\]]+)\]\(file:///[^)]+\)")
 
 
+def _is_within_root(path: Path) -> bool:
+    """Sembolik bağlantıları (symlink) dışlar ve yolun ROOT içinde kaldığını doğrular."""
+    try:
+        if path.is_symlink():
+            return False
+        return path.resolve().is_relative_to(ROOT)
+    except OSError:
+        return False
+
+
+def _safe_size(path: Path) -> int:
+    """Dosya boyutunu hata fırlatmadan güvenli biçimde döndürür."""
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
 def _is_ignored(path: Path) -> bool:
-    """Sanal ortam, Git ve önbellek dosya/klasörlerini filtreler."""
+    """Sanal ortam, Git, symlink ve önbellek dosya/klasörlerini filtreler."""
+    if not _is_within_root(path):
+        return True
     return path.name in IGNORED_NAMES or path.suffix.lower() in IGNORED_SUFFIXES
 
 
 def _resolve_safe(rel_path: str) -> Path:
     """Göreli yolu ROOT içinde güvenli biçimde çözümler."""
     clean = (rel_path or "").strip().strip("/")
-    candidate = (ROOT / clean).resolve() if clean else ROOT
-    if not candidate.is_relative_to(ROOT) or any(part in IGNORED_NAMES for part in candidate.relative_to(ROOT).parts):
+    if not clean:
+        return ROOT
+    raw_candidate = ROOT / clean
+    if not _is_within_root(raw_candidate):
+        return ROOT
+    candidate = raw_candidate.resolve()
+    if not candidate.exists():
+        return ROOT
+    rel_parts = candidate.relative_to(ROOT).parts
+    if any(part in IGNORED_NAMES for part in rel_parts):
         return ROOT
     if candidate.suffix.lower() in IGNORED_SUFFIXES:
         return ROOT
@@ -81,7 +110,10 @@ def _resolve_safe(rel_path: str) -> Path:
 
 def _rel_posix(path: Path) -> str:
     """ROOT'a göre POSIX biçiminde göreli yol döndürür."""
-    rel = path.resolve().relative_to(ROOT)
+    try:
+        rel = path.resolve().relative_to(ROOT)
+    except ValueError:
+        rel = path.relative_to(ROOT)
     return "" if str(rel) == "." else rel.as_posix()
 
 
@@ -117,20 +149,26 @@ def _detect_language(path: Path) -> str:
 
 def _list_children(directory: Path) -> list[Path]:
     """Klasör içeriğini GitHub tarzında (önce klasörler, sonra dosyalar) sıralar."""
-    items = [p for p in directory.iterdir() if not _is_ignored(p)]
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return []
+    items = [p for p in entries if not _is_ignored(p)]
     return sorted(items, key=lambda p: (not p.is_dir(), p.name.lower()))
 
 
 def _scan_all_files() -> list[Path]:
     """Depodaki tüm görünür dosyaları göreli yola göre sıralı döndürür."""
     files: list[Path] = []
-    for path in ROOT.rglob("*"):
-        if not path.is_file():
-            continue
-        rel_parts = path.relative_to(ROOT).parts
-        if any(part in IGNORED_NAMES for part in rel_parts) or path.suffix.lower() in IGNORED_SUFFIXES:
-            continue
-        files.append(path)
+
+    def _walk(folder: Path) -> None:
+        for item in _list_children(folder):
+            if item.is_dir():
+                _walk(item)
+            elif item.is_file():
+                files.append(item)
+
+    _walk(ROOT)
     return sorted(files, key=lambda p: _rel_posix(p).lower())
 
 
@@ -192,7 +230,7 @@ def _entry_meta(path: Path) -> str:
     """Satır sayısı ve/veya dosya boyutunu biçimlendirir."""
     if path.is_dir():
         return "Klasör"
-    size_str = _format_size(path.stat().st_size)
+    size_str = _format_size(_safe_size(path))
     suffix = path.suffix.lower()
     if suffix in IMAGE_SUFFIXES:
         return size_str
@@ -378,7 +416,7 @@ def _render_all_py_view(py_files: list[Path]) -> None:
 
     for py_path in py_files:
         rel = _rel_posix(py_path)
-        size_str = _format_size(py_path.stat().st_size)
+        size_str = _format_size(_safe_size(py_path))
         try:
             source = py_path.read_text(encoding="utf-8")
             line_count = len(source.splitlines())
@@ -468,7 +506,7 @@ def _render_file_view(file_path: Path, rel_file: str) -> None:
     """Seçilen dosyayı türüne göre (Python, Markdown, CSV, görsel, metin) gösterir."""
     parent_rel = _rel_posix(file_path.parent)
     suffix = file_path.suffix.lower()
-    size_bytes = file_path.stat().st_size
+    size_bytes = _safe_size(file_path)
     size_str = _format_size(size_bytes)
     is_image = suffix in IMAGE_SUFFIXES
     line_count = None if is_image else _count_lines_fast(file_path)
